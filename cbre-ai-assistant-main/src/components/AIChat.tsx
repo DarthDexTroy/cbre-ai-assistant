@@ -7,7 +7,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Send, Mic, Sparkles, ExternalLink, Loader2, X } from "lucide-react";
 import { queryAI, type ChatMessage, type AIResponse } from "@/lib/gemini";
 import { toast } from "sonner";
-import properties from "@/data/properties.json";
 import ReactMarkdown from "react-markdown";
 
 interface AIChatProps {
@@ -22,7 +21,7 @@ const AIChat = ({ className, onClose, initialMessages }: AIChatProps) => {
       ? initialMessages
       : [{
           role: 'assistant',
-          content: "Hi! I'm your AI real estate assistant powered by Gemini. Ask me anything about properties, market trends, or risks. I'll verify information from multiple sources and provide trust-scored answers.",
+          content: "Hi! I'm your AI real estate assistant powered by Gemini. Ask me anything about properties, market trends, or risks. I answer from this app's sample property dataset and, where available, check claims against Google Search.",
           timestamp: new Date().toISOString(),
         }]
   );
@@ -55,48 +54,8 @@ const AIChat = ({ className, onClose, initialMessages }: AIChatProps) => {
     setIsLoading(true);
 
     try {
-      // Simple heuristic filtering to reduce context and improve relevance
-      const q = userMessage.content.toLowerCase();
-      const stateTokens = [
-        ['texas', 'tx'], ['california', 'ca'], ['new york', 'ny'], ['florida', 'fl'], ['illinois', 'il'],
-        ['washington', 'wa'], ['massachusetts', 'ma'], ['arizona', 'az'], ['colorado', 'co'], ['utah', 'ut'],
-        ['georgia', 'ga'], ['north carolina', 'nc'], ['ohio', 'oh'], ['pennsylvania', 'pa'], ['nevada', 'nv'],
-        ['oregon', 'or'], ['missouri', 'mo'], ['tennessee', 'tn'], ['maryland', 'md'], ['minnesota', 'mn'],
-      ];
-      const matchedStates = stateTokens
-        .filter(([name, abbr]) => q.includes(name) || q.split(/\b/).includes(abbr))
-        .flat();
+      const response = await queryAI(userMessage.content);
 
-      const priceMatch = q.match(/\$?\s*([\d,.]+)\s*(m|million|b|billion)?/i);
-      let priceThreshold: number | null = null;
-      if (priceMatch) {
-        const base = parseFloat(priceMatch[1].replace(/,/g, ''));
-        const unit = (priceMatch[2] || '').toLowerCase();
-        priceThreshold = unit === 'b' || unit === 'billion' ? base * 1_000_000_000
-          : unit === 'm' || unit === 'million' ? base * 1_000_000
-          : base;
-      }
-      const isMore = /(more than|over|above|greater than|at least|>=)/i.test(userMessage.content);
-      const isLess = /(less than|under|below|at most|<=)/i.test(userMessage.content);
-
-      let filtered = properties as unknown as Array<any>;
-      if (matchedStates.length) {
-        filtered = filtered.filter((p) => matchedStates.some((t) => (p.address || '').toLowerCase().includes(t)));
-      }
-      if (priceThreshold) {
-        filtered = filtered.filter((p) => {
-          if (typeof p.price !== 'number') return false;
-          if (isMore) return p.price >= priceThreshold!;
-          if (isLess) return p.price <= priceThreshold!;
-          // default: near threshold (+/- 10%)
-          return Math.abs(p.price - priceThreshold!) <= priceThreshold! * 0.1;
-        });
-      }
-      // Limit context size
-      const contextSubset = filtered.slice(0, 50);
-
-      const response = await queryAI(input, { properties: contextSubset });
-      
       const assistantMessage: ChatMessage = {
         role: 'assistant',
         content: response.answer,
@@ -106,11 +65,12 @@ const AIChat = ({ className, onClose, initialMessages }: AIChatProps) => {
       setMessages(prev => [...prev, assistantMessage]);
       setLastResponse(response);
     } catch (error) {
-      toast.error("Failed to get AI response. Please check your API configuration.");
-      console.error(error);
+      const reason = error instanceof Error ? error.message : "The assistant is unavailable right now.";
+      toast.error(reason);
+      setLastResponse(null);
       const assistantMessage: ChatMessage = {
         role: 'assistant',
-        content: "I'm sorry, I couldn't fetch an answer just now. Please verify your API key is set (VITE_GEMINI_API_KEY) and try again.",
+        content: `Sorry, I couldn't answer that. ${reason}`,
         timestamp: new Date().toISOString(),
       };
       setMessages(prev => [...prev, assistantMessage]);
@@ -222,97 +182,92 @@ const AIChat = ({ className, onClose, initialMessages }: AIChatProps) => {
             <div className="flex justify-start">
               <div className="bg-muted rounded-lg p-3 flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span className="text-sm">Analyzing and verifying...</span>
+                <span className="text-sm">Thinking...</span>
               </div>
             </div>
           )}
 
-          {/* Trust & Sources card */}
-          {lastResponse && messages[messages.length - 1]?.role === 'assistant' && (
+          {/* Confidence & sources for the latest answer */}
+          {lastResponse && !isLoading && messages[messages.length - 1]?.role === 'assistant' && (
             <Card className="bg-muted/50 p-3 animate-slide-up">
-              <div className="flex items-center gap-2 mb-3">
-                <Badge 
-                  variant="outline" 
-                  className={`text-xs ${
-                    lastResponse.confidence >= 80 ? 'border-green-500 text-green-600' :
-                    lastResponse.confidence >= 60 ? 'border-yellow-500 text-yellow-600' :
-                    'border-red-500 text-red-600'
-                  }`}
-                >
-                  Confidence: {lastResponse.confidence}%
+              <div className="flex items-center gap-2 mb-3 flex-wrap">
+                {lastResponse.confidence !== null && (
+                  <Badge
+                    variant="outline"
+                    className={`text-xs ${
+                      lastResponse.confidence >= 80 ? 'border-green-500 text-green-600' :
+                      lastResponse.confidence >= 60 ? 'border-yellow-500 text-yellow-600' :
+                      'border-red-500 text-red-600'
+                    }`}
+                    title="The model's own estimate of how well supported this answer is"
+                  >
+                    Model confidence: {lastResponse.confidence}%
+                  </Badge>
+                )}
+                <Badge variant="secondary" className="text-xs">
+                  {lastResponse.grounded ? 'Checked with Google Search' : 'Not checked against the web'}
                 </Badge>
               </div>
-              
+
               {lastResponse.trust_breakdown && (
-                <div className="mb-3 pb-3 border-b border-border/30">
-                  <div className="text-xs font-semibold mb-2 flex items-center gap-1">
-                    <span>🔍</span> Trust Analysis
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    {lastResponse.trust_breakdown.internal_used && (
-                      <div className="flex items-center gap-1.5 text-primary">
-                        <span>✓</span>
-                        <span>CBRE internal database verified</span>
-                      </div>
-                    )}
-                    <div className="text-muted-foreground">
-                      📊 {lastResponse.trust_breakdown.external_count} external sources • 
-                      🕒 {lastResponse.trust_breakdown.freshness_days} days fresh
+                <div className="space-y-1.5 text-xs">
+                  {lastResponse.trust_breakdown.agreements && (
+                    <div className="bg-green-500/10 p-2 rounded">
+                      <span className="font-medium">Agreements:</span> {lastResponse.trust_breakdown.agreements}
                     </div>
-                    {lastResponse.trust_breakdown.agreements && (
-                      <div className="bg-green-500/10 p-2 rounded">
-                        <span className="font-medium">✓ Agreements:</span> {lastResponse.trust_breakdown.agreements}
-                      </div>
-                    )}
-                    {lastResponse.trust_breakdown.conflicts && (
-                      <div className="bg-yellow-500/10 p-2 rounded">
-                        <span className="font-medium">⚠ Conflicts:</span> {lastResponse.trust_breakdown.conflicts}
-                      </div>
-                    )}
-                    {lastResponse.trust_breakdown.missing && (
-                      <div className="bg-red-500/10 p-2 rounded">
-                        <span className="font-medium">⚠ Missing:</span> {lastResponse.trust_breakdown.missing}
-                      </div>
-                    )}
+                  )}
+                  {lastResponse.trust_breakdown.conflicts && (
+                    <div className="bg-yellow-500/10 p-2 rounded">
+                      <span className="font-medium">Conflicts:</span> {lastResponse.trust_breakdown.conflicts}
+                    </div>
+                  )}
+                  {lastResponse.trust_breakdown.missing && (
+                    <div className="bg-red-500/10 p-2 rounded">
+                      <span className="font-medium">Missing:</span> {lastResponse.trust_breakdown.missing}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {lastResponse.sources.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-border/30">
+                  <div className="text-xs font-semibold mb-2">Sources</div>
+                  <div className="space-y-2">
+                    {lastResponse.sources.map((source, idx) => {
+                      const isLink = /^https?:\/\//i.test(source.url);
+                      return (
+                        <div key={idx} className="flex items-start gap-2 text-xs bg-background/50 p-2 rounded">
+                          {isLink && <ExternalLink className="h-3 w-3 mt-0.5 flex-shrink-0 text-primary" />}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {isLink ? (
+                                <a
+                                  href={source.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-medium hover:text-primary transition-colors break-words"
+                                >
+                                  {source.name}
+                                </a>
+                              ) : (
+                                <span className="font-medium">{source.name}</span>
+                              )}
+                              {source.type && (
+                                <Badge variant="secondary" className="text-[10px] px-1 py-0">
+                                  {source.type}
+                                </Badge>
+                              )}
+                            </div>
+                            {source.snippet && (
+                              <div className="text-muted-foreground mt-1">{source.snippet}</div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
-              
-              <div className="text-xs font-semibold mb-2 flex items-center gap-1">
-                <span>📚</span> Verified Sources
-              </div>
-              <div className="space-y-2">
-                {lastResponse.sources.map((source, idx) => (
-                  <div key={idx} className="flex items-start gap-2 text-xs bg-background/50 p-2 rounded">
-                    <ExternalLink className="h-3 w-3 mt-0.5 flex-shrink-0 text-primary" />
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <a 
-                          href={source.url} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="font-medium hover:text-primary transition-colors"
-                        >
-                          {source.name}
-                        </a>
-                        {source.type && (
-                          <Badge variant="secondary" className="text-[10px] px-1 py-0">
-                            {source.type}
-                          </Badge>
-                        )}
-                      </div>
-                      {source.snippet && (
-                        <div className="text-muted-foreground mt-1">{source.snippet}</div>
-                      )}
-                      {source.published_at && (
-                        <div className="text-muted-foreground/70 text-[10px] mt-1">
-                          📅 {new Date(source.published_at).toLocaleDateString()}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
             </Card>
           )}
         </div>
@@ -352,7 +307,8 @@ const AIChat = ({ className, onClose, initialMessages }: AIChatProps) => {
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyPress={handleKeyPress}
+            onKeyDown={handleKeyPress}
+            maxLength={1000}
             placeholder="Ask anything about real estate..."
             className="flex-1"
             disabled={isLoading}

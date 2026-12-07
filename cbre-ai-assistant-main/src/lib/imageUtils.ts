@@ -48,8 +48,10 @@ export function getPropertyImageUrl(
     'Mixed-Use': 'mixed use building',
   };
 
+  // source.unsplash.com was shut down, so the fallback is a placeholder photo
+  // that stays the same for each property type.
   const keyword = keywords[propertyType] || 'commercial building';
-  return getUnsplashSourceUrl(width, height, keyword);
+  return getPicsumImageUrl(width, height, keyword.replace(/\s+/g, '-'));
 }
 
 /**

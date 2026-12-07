@@ -7,7 +7,6 @@ import {
   Shield, 
   MapPin, 
   Search,
-  TrendingUp,
   ArrowRight,
   Check
 } from "lucide-react";
@@ -25,21 +24,21 @@ const OnboardingWizard = ({ open, onComplete }: OnboardingWizardProps) => {
     {
       icon: Sparkles,
       title: "Welcome to AI Real Estate Intelligence",
-      description: "Your trusted platform for verified property data powered by AI. We combine CBRE's proprietary database with real-time external verification to give you the most reliable insights.",
+      description: "A hackathon demo of an AI assistant for commercial real estate. It answers from a sample property dataset and checks claims against Google Search where it can.",
       features: [
         "Natural language search",
         "AI-powered analysis",
-        "Real-time verification",
+        "Answers with sources",
       ],
     },
     {
       icon: Shield,
       title: "Trust Through Transparency",
-      description: "Every property comes with a trust score showing data confidence. We verify information across multiple sources and highlight any gaps or anomalies.",
+      description: "Every sample property carries a trust score, and every AI answer shows its confidence, its sources, and what it could not check.",
       features: [
-        "Multi-source verification",
+        "Sources you can open",
         "Confidence scoring",
-        "Anomaly detection",
+        "Gaps called out",
       ],
     },
     {
@@ -60,16 +59,6 @@ const OnboardingWizard = ({ open, onComplete }: OnboardingWizardProps) => {
         "Natural language queries",
         "Market analysis",
         "Risk assessment",
-      ],
-    },
-    {
-      icon: TrendingUp,
-      title: "Stay Informed with Alerts",
-      description: "Track properties and get automatic notifications when we detect changes from external sources like price updates, legal issues, or market shifts.",
-      features: [
-        "Automated monitoring",
-        "Change detection",
-        "Smart notifications",
       ],
     },
   ];

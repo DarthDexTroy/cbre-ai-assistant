@@ -36,7 +36,11 @@ interface MapViewProps {
   center?: { lat: number; lng: number };
 }
 
-const GOOGLE_MAPS_API_KEY = "AIzaSyCuTnm4KB_XBYNiq7vMCXAi1b-n66HvGIg";
+// A Maps JavaScript key is always visible to the browser. It is safe only
+// because it is restricted, in Google Cloud, to this site's URLs and to the
+// Maps JavaScript API. Set it in .env (local) or the host's environment.
+const GOOGLE_MAPS_API_KEY: string | undefined = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+const MAPS_SCRIPT_ID = "google-maps-js";
 
 const MapView = ({ properties, onPropertySelect, center }: MapViewProps) => {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -49,6 +53,9 @@ const MapView = ({ properties, onPropertySelect, center }: MapViewProps) => {
   const markersMapRef = useRef<Map<string, any>>(new Map());
   const [showDetails, setShowDetails] = useState(false);
   const [hideMini, setHideMini] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(
+    GOOGLE_MAPS_API_KEY ? null : "The map is not configured yet (no Google Maps key)."
+  );
 
   // Initialize map once
   useEffect(() => {
@@ -78,15 +85,31 @@ const MapView = ({ properties, onPropertySelect, center }: MapViewProps) => {
       setMapInstance(map);
     };
 
-    if (!window.google) {
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&libraries=places,visualization`;
-      script.async = true;
-      script.onload = initMap;
-      document.head.appendChild(script);
-    } else {
+    if (window.google?.maps) {
       initMap();
+      return;
     }
+    if (!GOOGLE_MAPS_API_KEY) return;
+
+    // Google calls this when the key is rejected (revoked, or this site is not allowed).
+    (window as any).gm_authFailure = () =>
+      setMapError("Google Maps rejected this site's key. Check the key's restrictions.");
+
+    let script = document.getElementById(MAPS_SCRIPT_ID) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = MAPS_SCRIPT_ID;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}`;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+    const onError = () => setMapError("Could not load Google Maps. Check your connection.");
+    script.addEventListener('load', initMap);
+    script.addEventListener('error', onError);
+    return () => {
+      script.removeEventListener('load', initMap);
+      script.removeEventListener('error', onError);
+    };
   }, [center, mapInstance, mapType]);
 
   // Update map type without re-init
@@ -247,15 +270,19 @@ const MapView = ({ properties, onPropertySelect, center }: MapViewProps) => {
 
   return (
     <div ref={wrapperRef} className={`relative w-full h-full ${isFullscreen ? 'fixed inset-0 z-50 bg-background' : ''}`}>
-      <style>{`
-        /* Hide Google bottom-right overlays and default map type controls */
-        .gm-style-cc, .gm-style-mtc, .gmnoprint { display: none !important; }
-      `}</style>
       {/* Map container */}
-      <div 
-        ref={mapRef} 
+      <div
+        ref={mapRef}
         className="w-full h-full bg-muted/20 rounded-lg relative overflow-hidden"
       />
+      {mapError && (
+        <div className="absolute inset-0 flex items-center justify-center p-6 pointer-events-none">
+          <Card className="glass p-4 max-w-sm text-center text-sm">
+            <MapPin className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+            {mapError} Properties are still listed on the right.
+          </Card>
+        </div>
+      )}
 
       {/* Map controls - Right column */}
       <div className="absolute top-4 right-4 flex flex-col gap-2">
@@ -317,7 +344,7 @@ const MapView = ({ properties, onPropertySelect, center }: MapViewProps) => {
       </div>
 
       {/* Legend */}
-      <Card className="glass absolute bottom-4 left-4 p-3">
+      <Card className="glass absolute bottom-8 left-4 p-3">
         <div className="text-xs font-semibold mb-2">Property Status</div>
         <div className="space-y-1.5">
           {[

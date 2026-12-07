@@ -11,11 +11,11 @@ import PropertyCard from "@/components/PropertyCard";
 import AIChat from "@/components/AIChat";
 import OnboardingWizard from "@/components/OnboardingWizard";
 import TrustScoreMeter from "@/components/TrustScoreMeter";
-import { buildRichPropertyDescription, redistributeStatuses } from "@/lib/utils";
+import { buildRichPropertyDescription } from "@/lib/utils";
 import type { ChatMessage } from "@/lib/gemini";
 import { cn } from "@/lib/utils";
 import { Search, Menu, User, Bookmark, LogOut, Sparkles, Filter, TrendingUp, X } from "lucide-react";
-import propertiesData from "@/data/properties.json";
+import { properties as redistributed } from "@/data/properties";
 import {
   getCurrentUser,
   isAuthenticated,
@@ -65,12 +65,6 @@ const Index = () => {
     trustMax: "",
   });
 
-  const redistributed = redistributeStatuses(propertiesData as any, {
-    ["off-market"]: 0.4,
-    ["for-sale"]: 0.3,
-    trending: 0.2,
-    flagged: 0.1,
-  }) as any[];
 
   const typeOptions = Array.from(new Set(redistributed.map((p) => p.type))).sort();
   const classOptions = Array.from(new Set(redistributed.map((p) => p.class))).sort();
@@ -435,7 +429,7 @@ const Index = () => {
               {/* Sources */}
               {selectedProperty.sources && (
                 <div>
-                  <h3 className="font-semibold mb-2">Verified Sources</h3>
+                  <h3 className="font-semibold mb-2">Sources (sample data)</h3>
                   <div className="space-y-2">
                     {selectedProperty.sources.map((source: any, idx: number) => (
                       <div key={idx} className="flex items-center gap-2 text-sm">
@@ -459,7 +453,7 @@ const Index = () => {
         <DialogContent className="glass">
           <DialogHeader>
             <DialogTitle>Welcome to TrustEstate AI</DialogTitle>
-            <DialogDescription>Enter your details to start exploring verified real estate data</DialogDescription>
+            <DialogDescription>Enter a name and email to personalise the demo. Nothing is sent to a server.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <Input placeholder="Your Name" value={authName} onChange={(e) => setAuthName(e.target.value)} />
@@ -910,7 +904,7 @@ const Index = () => {
         <DialogContent className="glass max-w-6xl h-[90vh] flex flex-col">
           <DialogHeader className="flex-shrink-0">
             <DialogTitle>Property Value Analytics</DialogTitle>
-            <DialogDescription>Track individual property value trends over time</DialogDescription>
+            <DialogDescription>Illustrative trends generated from each sample property's current figures, not real market history</DialogDescription>
           </DialogHeader>
           
           {/* Property Search Dropdown */}
@@ -1052,7 +1046,7 @@ const Index = () => {
 
                   {/* Value Over Time Chart */}
                   <div>
-                    <h3 className="font-semibold mb-4">Value History (Last 12 Months)</h3>
+                    <h3 className="font-semibold mb-4">Value History (illustrative)</h3>
                     <div className="glass p-4 rounded-lg">
                       <ResponsiveContainer width="100%" height={350}>
                         <LineChart data={(() => {
@@ -1104,12 +1098,12 @@ const Index = () => {
 
                   {/* Key Metrics */}
                   <div>
-                    <h3 className="font-semibold mb-4">Performance Metrics</h3>
-                    <div className="grid grid-cols-4 gap-4">
+                    <h3 className="font-semibold mb-4">Performance Metrics (illustrative)</h3>
+                    <div className="grid grid-cols-3 gap-4">
                       <div className="glass p-4 rounded-lg">
                         <div className="text-sm text-muted-foreground mb-1">12-Month Growth</div>
-                        <div className="text-2xl font-bold text-trust-high">+15.8%</div>
-                        <div className="text-xs text-muted-foreground mt-1">Year over Year</div>
+                        <div className="text-2xl font-bold text-trust-high">+17.6%</div>
+                        <div className="text-xs text-muted-foreground mt-1">From the sample curve above</div>
                       </div>
                       <div className="glass p-4 rounded-lg">
                         <div className="text-sm text-muted-foreground mb-1">Occupancy</div>
@@ -1123,17 +1117,12 @@ const Index = () => {
                         </div>
                         <div className="text-xs text-muted-foreground mt-1">Current Value</div>
                       </div>
-                      <div className="glass p-4 rounded-lg">
-                        <div className="text-sm text-muted-foreground mb-1">Market Position</div>
-                        <div className="text-2xl font-bold text-primary">Top 25%</div>
-                        <div className="text-xs text-muted-foreground mt-1">In Category</div>
-                      </div>
                     </div>
                   </div>
 
                   {/* Occupancy Trend */}
                   <div>
-                    <h3 className="font-semibold mb-4">Occupancy Trend</h3>
+                    <h3 className="font-semibold mb-4">Occupancy Trend (illustrative)</h3>
                     <div className="glass p-4 rounded-lg">
                       <ResponsiveContainer width="100%" height={250}>
                         <LineChart data={(() => {
@@ -1194,7 +1183,7 @@ const Index = () => {
       </Dialog>
 
       {/* Onboarding */}
-      <OnboardingWizard open={showOnboarding} onComplete={() => setShowOnboarding(false)} />
+      <OnboardingWizard open={showOnboarding && !showAuth} onComplete={() => setShowOnboarding(false)} />
     </div>
   );
 };

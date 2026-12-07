@@ -27,14 +27,37 @@ A full write-up of the project (inspiration, challenges, accomplishments, what's
 ## Repo layout
 
 - `cbre-ai-assistant-main/` — the app (`src/`, `public/`, `package.json`, `vite.config.ts`, `tailwind.config.ts`).
+- `cbre-ai-assistant-main/server/chat.ts` — the server-side assistant endpoint; `netlify/functions/chat.ts` exposes it on Netlify.
 
 ## Run it
 
 ```bash
 cd cbre-ai-assistant-main
 npm install
-npm run dev
+cp .env.example .env   # then fill in the two keys
+npm run dev            # http://localhost:8080
 ```
+
+### Keys
+
+| Variable | Where it runs | Notes |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Server only (`/api/chat`) | Never sent to the browser. Do not give it a `VITE_` prefix. Set a quota on it in Google Cloud. |
+| `VITE_GOOGLE_MAPS_API_KEY` | Browser | Public by design. Restrict it to your site's URLs (HTTP referrers) and to the Maps JavaScript API. |
+
+Keys are never committed: `.env` is git-ignored. The app still runs without them; the map and the assistant show a "not configured" message.
+
+### How the assistant works
+
+The browser sends only the question to `/api/chat` (`server/chat.ts`). The server adds the prompt and the sample property data, asks Gemini to ground the answer in Google Search, and returns the answer with whatever links Google Search returned (it says so when an answer was not checked against the web). Requests are limited per IP address.
+
+## Deploy (Netlify)
+
+`netlify.toml` at the repo root builds `cbre-ai-assistant-main` and serves `netlify/functions/chat.ts` at `/api/chat`.
+
+1. Create a Netlify site from this repository.
+2. In Site configuration → Environment variables, add `GEMINI_API_KEY` and `VITE_GOOGLE_MAPS_API_KEY`.
+3. Add the site's URL to the Maps key's allowed HTTP referrers, then deploy.
 
 ## Team
 

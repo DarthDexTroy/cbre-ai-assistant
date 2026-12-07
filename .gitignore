@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.netlify/
+
+# Secrets: real keys live in .env (local) and the host's environment settings
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
